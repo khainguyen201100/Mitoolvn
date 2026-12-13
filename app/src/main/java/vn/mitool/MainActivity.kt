@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import vn.mitool.adb.Adb
 import vn.mitool.adb.AdbDiscovery
-import vn.mitool.adb.AdbManager
 
 class MainActivity : BaseActivity() {
     private lateinit var status: TextView
@@ -148,7 +147,6 @@ class MainActivity : BaseActivity() {
         }
         val port = EditText(this).apply {
             hint = "Cổng (để trống = tự tìm)"; inputType = InputType.TYPE_CLASS_NUMBER
-            if (PairingService.lastPort > 0) setText(PairingService.lastPort.toString())
         }
         box.addView(code); box.addView(port)
         AlertDialog.Builder(this).setTitle("Nhập mã ghép nối")
@@ -163,10 +161,16 @@ class MainActivity : BaseActivity() {
                 val typed = port.text.toString().toIntOrNull()
                 if (c.length < 6) { toast("Nhập đủ 6 số"); return@setPositiveButton }
                 runTask("Ghép nối", after = { refresh() }) {
-                    var p = typed ?: -1
-                    if (p <= 0) p = AdbDiscovery.findPort(this, AdbDiscovery.PAIRING, 8000)
-                    if (p <= 0) throw Exception("Không thấy hộp mã ghép nối. Hãy để hộp mã đang mở trong Cài đặt rồi thử lại.")
-                    if (!AdbManager.get(this).pair("127.0.0.1", p, c)) throw Exception("Mã không đúng")
+                    val found = AdbDiscovery.find(this, AdbDiscovery.PAIRING, 8000)
+                    val p = typed ?: found?.second
+                        ?: throw Exception("Không thấy hộp mã ghép nối.\nHộp mã trong Cài đặt phải ĐANG MỞ phía sau cửa sổ nổi. Mở lại hộp mã rồi thử lại.")
+                    try {
+                        Adb.pair(this, found?.first ?: "127.0.0.1", p, c)
+                    } catch (e: Exception) {
+                        if (e.message?.contains("ECONNREFUSED") == true)
+                            throw Exception("Hộp mã ghép nối đã bị đóng.\nMở lại hộp mã trong Cài đặt, rồi mở app này ở cửa sổ nổi và nhập mã mới.")
+                        throw e
+                    }
                     try { Adb.connect(this) } catch (_: Exception) {}
                     "✅ Ghép nối thành công!"
                 }

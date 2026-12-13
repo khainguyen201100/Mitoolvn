@@ -16,7 +16,6 @@ import android.os.IBinder
 import android.os.Looper
 import vn.mitool.adb.Adb
 import vn.mitool.adb.AdbDiscovery
-import vn.mitool.adb.AdbManager
 import java.util.concurrent.Executors
 
 /**
@@ -34,7 +33,6 @@ class PairingService : Service() {
         const val KEY_CODE = "code"
 
         /** Cổng ghép nối tìm thấy gần nhất (để màn hình nhập tay tự điền). */
-        @Volatile var lastPort = -1
 
         fun start(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, PairingService::class.java).setAction(ACTION_START))
@@ -45,6 +43,7 @@ class PairingService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var discovery: AdbDiscovery? = null
     @Volatile private var port = -1
+    @Volatile private var host = "127.0.0.1"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,8 +73,8 @@ class PairingService : Service() {
 
     private fun startDiscovery() {
         discovery?.stop()
-        discovery = AdbDiscovery(this, AdbDiscovery.PAIRING) { p ->
-            lastPort = p
+        discovery = AdbDiscovery(this, AdbDiscovery.PAIRING) { h, p ->
+            host = h
             if (p != port) {
                 port = p
                 main.post {
@@ -92,7 +91,7 @@ class PairingService : Service() {
             val err: String? = try {
                 val p = port
                 if (p <= 0) throw Exception("Chưa thấy mã ghép nối. Hãy mở lại hộp thoại mã.")
-                if (!AdbManager.get(this).pair("127.0.0.1", p, code)) throw Exception("Mã không đúng")
+                Adb.pair(this, host, p, code)
                 try { Adb.connect(this) } catch (_: Exception) {}
                 null
             } catch (e: Exception) { e.message ?: e.toString() }

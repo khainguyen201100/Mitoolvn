@@ -7,14 +7,14 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Tìm cổng ADB của chính máy này qua mạng nội bộ (mDNS).
  * - PAIRING: cổng ghép nối (chỉ có khi đang mở hộp thoại "Ghép nối bằng mã")
  * - CONNECT: cổng kết nối (có khi Gỡ lỗi không dây đang bật)
  */
-class AdbDiscovery(ctx: Context, private val type: String, private val onFound: (Int) -> Unit) {
+class AdbDiscovery(ctx: Context, private val type: String, private val onFound: (String, Int) -> Unit) {
     private val nsd = ctx.getSystemService(NsdManager::class.java)
     private var listener: NsdManager.DiscoveryListener? = null
     private val queue = ArrayDeque<NsdServiceInfo>()
@@ -49,7 +49,7 @@ class AdbDiscovery(ctx: Context, private val type: String, private val onFound: 
             override fun onResolveFailed(si: NsdServiceInfo, e: Int) = done()
             override fun onServiceResolved(si: NsdServiceInfo) {
                 @Suppress("DEPRECATION") val host = si.host
-                if (isLocal(host)) onFound(si.port)
+                if (isLocal(host)) onFound(host!!.hostAddress ?: "127.0.0.1", si.port)
                 done()
             }
         })
@@ -73,14 +73,17 @@ class AdbDiscovery(ctx: Context, private val type: String, private val onFound: 
         }
 
         /** Chờ tìm cổng, trả về -1 nếu hết thời gian. */
-        fun findPort(ctx: Context, type: String, timeoutMs: Long): Int {
+        fun findPort(ctx: Context, type: String, timeoutMs: Long): Int = find(ctx, type, timeoutMs)?.second ?: -1
+
+        /** Chờ tìm (địa chỉ, cổng), null nếu hết thời gian. */
+        fun find(ctx: Context, type: String, timeoutMs: Long): Pair<String, Int>? {
             val latch = CountDownLatch(1)
-            val port = AtomicInteger(-1)
-            val d = AdbDiscovery(ctx, type) { p -> port.set(p); latch.countDown() }
+            val res = AtomicReference<Pair<String, Int>?>(null)
+            val d = AdbDiscovery(ctx, type) { h, p -> res.set(h to p); latch.countDown() }
             d.start()
             latch.await(timeoutMs, TimeUnit.MILLISECONDS)
             d.stop()
-            return port.get()
+            return res.get()
         }
     }
 }
