@@ -1,0 +1,178 @@
+package vn.mitool
+
+import android.Manifest
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import vn.mitool.adb.Adb
+import vn.mitool.adb.AdbManager
+
+class MainActivity : BaseActivity() {
+    private lateinit var status: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val col = Ui.page(this, null)
+
+        // ── KẾT NỐI ──
+        val c0 = Ui.card(this, "🔌 KẾT NỐI", "Làm 1 lần đầu: bật nhà phát triển → bật Gỡ lỗi không dây → ghép nối. Cần bật Wi‑Fi.", listOf("ADB"))
+        status = Ui.text(this, "Đang kiểm tra…", 15f, Ui.SUB, true).apply { setPadding(0, Ui.dp(context, 10), 0, 0) }
+        c0.addView(status)
+        c0.addView(Ui.button(this, "1. Bật nhà phát triển", Ui.ORANGE) { openDevOptions() })
+        c0.addView(Ui.button(this, "2. Ghép nối", Ui.BLUE) { startPairing() })
+        c0.addView(Ui.button(this, "Nhập mã thủ công", Ui.GRAY, small = true) { manualPair() })
+        c0.addView(Ui.button(this, "Kết nối lại", Ui.GRAY, small = true) { refresh() })
+        col.addView(c0)
+
+        // ── VIỆT HÓA ──
+        val c1 = Ui.card(this, "🇻🇳 VIỆT HÓA", "Chuyển cả hệ thống sang Tiếng Việt, kể cả máy bản Trung Quốc.", listOf("Ngôn ngữ", "Chủ đề"))
+        c1.addView(Ui.button(this, "Chuyển sang Tiếng Việt", Ui.PURPLE) {
+            confirm("Việt hóa", "Đổi ngôn ngữ hệ thống sang Tiếng Việt?") { setLocale("vi-VN") }
+        })
+        c1.addView(Ui.button(this, "Cài chủ đề tiếng Việt", Ui.PURPLE, small = true) { openTheme() })
+        c1.addView(Ui.button(this, "Đổi lại English", Ui.GRAY, small = true) { setLocale("en-US") })
+        c1.addView(Ui.button(this, "Đổi lại 中文", Ui.GRAY, small = true) { setLocale("zh-CN") })
+        col.addView(c1)
+
+        // ── THÔNG BÁO ──
+        val c2 = Ui.card(this, "🔔 THÔNG BÁO", "Fix Zalo, Messenger… báo tin chậm hoặc không báo khi tắt màn hình.", listOf("Pin", "Chạy nền"))
+        c2.addView(Ui.button(this, "Fix thông báo chậm", Ui.BLUE) {
+            startActivity(Intent(this, NotifyFixActivity::class.java))
+        })
+        col.addView(c2)
+
+        // ── APP RÁC ──
+        val c3 = Ui.card(this, "🗑 APP RÁC", "Tắt app quảng cáo, thu thập dữ liệu của Xiaomi. Bật lại được.", listOf("Quảng cáo"))
+        c3.addView(Ui.button(this, "Xóa/Tắt ứng dụng rác", Ui.RED) {
+            startActivity(Intent(this, BloatActivity::class.java))
+        })
+        col.addView(c3)
+
+        // ── TEST MÁY ──
+        val c4 = Ui.card(this, "🔧 TEST MÁY", "Màn hình, cảm ứng, loa, rung, cảm biến.", listOf("Màn hình", "Cảm biến"))
+        c4.addView(Ui.button(this, "Kiểm tra tính năng", Ui.ORANGE) {
+            startActivity(Intent(this, TestActivity::class.java))
+        })
+        col.addView(c4)
+
+        // ── HOÀN TẤT ──
+        val c5 = Ui.card(this, "✅ HOÀN TẤT", "Làm xong hết thì tắt nhà phát triển và khởi động lại. Các thay đổi vẫn được giữ.", null)
+        c5.addView(Ui.button(this, "Tắt nhà phát triển & khởi động lại", Ui.TEAL) {
+            confirm("Hoàn tất", "Máy sẽ tắt Tùy chọn nhà phát triển và khởi động lại ngay.") {
+                runTask("Hoàn tất") {
+                    Adb.shell(this, "settings put global development_settings_enabled 0; svc power reboot || reboot")
+                    "Đang khởi động lại…"
+                }
+            }
+        })
+        col.addView(c5)
+    }
+
+    override fun onResume() { super.onResume(); refresh() }
+
+    private fun refresh() {
+        status.text = "Đang kiểm tra kết nối…"
+        status.setTextColor(Ui.SUB)
+        io.execute {
+            val ok = try { Adb.connect(this) } catch (_: Exception) { false }
+            runOnUiThread {
+                status.text = if (ok) "✅ Đã kết nối – sẵn sàng dùng" else "❌ Chưa kết nối"
+                status.setTextColor(if (ok) Ui.GREEN else Ui.RED)
+            }
+        }
+    }
+
+    // ── Kết nối ──
+    private fun devEnabled() =
+        Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+
+    private fun openDevOptions() {
+        if (devEnabled()) { toast("Nhà phát triển đã bật. Bấm \"2. Ghép nối\"."); return }
+        AlertDialog.Builder(this).setTitle("Bật nhà phát triển")
+            .setMessage("Trong trang sắp mở: bấm liên tục 7 lần vào \"Phiên bản HyperOS\" (hoặc \"Phiên bản OS\") đến khi hiện thông báo bạn đã là nhà phát triển. Sau đó quay lại app.")
+            .setPositiveButton("Mở") { _, _ -> launch(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), Intent(Settings.ACTION_SETTINGS)) }
+            .show()
+    }
+
+    private fun openWirelessDebugging() {
+        val i = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+        if (!launch(i, Intent(Settings.ACTION_SETTINGS))) toast("Không mở được Cài đặt")
+    }
+
+    private fun startPairing() {
+        if (!devEnabled()) { openDevOptions(); return }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+            return
+        }
+        PairingService.start(this)
+        AlertDialog.Builder(this).setTitle("Ghép nối")
+            .setMessage(
+                "1. Bật \"Gỡ lỗi không dây\" → bấm Cho phép.\n" +
+                "2. Bấm vào chữ \"Gỡ lỗi không dây\" → \"Ghép nối thiết bị bằng mã ghép nối\".\n" +
+                "3. Khi mã 6 số hiện ra, kéo thanh thông báo xuống, bấm \"Nhập mã\" ở thông báo Mi Tool VN và gõ mã.\n\n" +
+                "Không được thoát khỏi trang Cài đặt khi đang hiện mã."
+            )
+            .setPositiveButton("Mở Gỡ lỗi không dây") { _, _ -> openWirelessDebugging() }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startPairing()
+        else {
+            toast("Không có quyền thông báo, hãy dùng cách nhập mã thủ công.")
+            manualPair()
+        }
+    }
+
+    private fun manualPair() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(context, 22), Ui.dp(context, 8), Ui.dp(context, 22), 0)
+        }
+        val port = EditText(this).apply { hint = "Cổng (số sau dấu \":\", vd 37123)"; inputType = InputType.TYPE_CLASS_NUMBER }
+        val code = EditText(this).apply { hint = "Mã ghép nối 6 số"; inputType = InputType.TYPE_CLASS_NUMBER }
+        box.addView(port); box.addView(code)
+        AlertDialog.Builder(this).setTitle("Nhập mã thủ công")
+            .setMessage("Mở Cài đặt ở chế độ chia đôi màn hình hoặc cửa sổ nổi để vừa xem mã vừa nhập (thoát hẳn khỏi Cài đặt thì mã bị hủy).")
+            .setView(box)
+            .setPositiveButton("Ghép nối") { _, _ ->
+                val p = port.text.toString().toIntOrNull()
+                val c = code.text.toString().trim()
+                if (p == null || c.length < 6) { toast("Nhập đủ cổng và mã"); return@setPositiveButton }
+                runTask("Ghép nối", after = { refresh() }) {
+                    if (!AdbManager.get(this).pair("127.0.0.1", p, c)) throw Exception("Mã không đúng")
+                    try { Adb.connect(this) } catch (_: Exception) {}
+                    "✅ Ghép nối thành công!"
+                }
+            }
+            .setNegativeButton("Hủy", null).show()
+    }
+
+    // ── Việt hóa ──
+    private fun setLocale(tag: String) {
+        runTask("Đổi ngôn ngữ") {
+            val apk = applicationInfo.sourceDir
+            val out = Adb.shell(this, "CLASSPATH=$apk app_process /system/bin vn.mitool.shell.LocaleSetter $tag 2>&1")
+            if (out.contains("OK $tag")) "✅ Đã đổi ngôn ngữ ($tag).\nNếu vài chỗ vẫn chưa đổi, hãy khởi động lại máy."
+            else "❌ Không đổi được:\n$out"
+        }
+    }
+
+    private fun openTheme() {
+        if (Config.THEME_URL.isBlank()) { toast("Chưa cấu hình link chủ đề (Config.THEME_URL)"); return }
+        if (!launch(Intent(Intent.ACTION_VIEW, Uri.parse(Config.THEME_URL)))) toast("Không mở được link chủ đề")
+    }
+}
