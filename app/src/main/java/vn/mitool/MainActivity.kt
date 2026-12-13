@@ -27,8 +27,7 @@ class MainActivity : BaseActivity() {
         status = Ui.text(this, "Đang kiểm tra…", 15f, Ui.SUB, true).apply { setPadding(0, Ui.dp(context, 10), 0, 0) }
         c0.addView(status)
         c0.addView(Ui.button(this, "1. Bật nhà phát triển", Ui.ORANGE) { openDevOptions() })
-        c0.addView(Ui.button(this, "2. Ghép nối", Ui.BLUE) { startPairing() })
-        c0.addView(Ui.button(this, "Nhập mã thủ công (cửa sổ nổi)", Ui.BLUE, small = true) { manualPair() })
+        c0.addView(Ui.button(this, "2. Ghép nối (hiện ô tím nhập mã)", Ui.BLUE) { startPairing() })
         c0.addView(Ui.button(this, "Kết nối lại", Ui.GRAY, small = true) { refresh() })
         col.addView(c0)
 
