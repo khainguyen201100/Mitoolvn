@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
@@ -32,6 +33,8 @@
         <activity android:name=".NotifyFixActivity" android:exported="false" />
         <activity android:name=".BloatActivity" android:exported="false" />
         <activity android:name=".TestActivity" android:exported="false" />
+
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
 
         <service
             android:name=".PairingService"

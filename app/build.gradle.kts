@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Số bản build tăng dần trên GitHub → dùng làm số phiên bản để app biết có bản mới
+val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+
 android {
     namespace = "vn.mitool"
     compileSdk = 35
@@ -11,15 +14,25 @@ android {
         applicationId = "vn.mitool"
         minSdk = 30          // Gỡ lỗi không dây có từ Android 11
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = buildNumber
+        versionName = "1.$buildNumber"
+    }
+
+    // Khóa ký cố định: mọi bản build đều cùng chữ ký nên cập nhật đè được
+    signingConfigs {
+        create("mitool") {
+            storeFile = file("mitool.jks")
+            storePassword = "mitoolvn"
+            keyAlias = "mitool"
+            keyPassword = "mitoolvn"
+        }
     }
 
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("mitool") }
         release {
             isMinifyEnabled = false
-            // Ký bằng khóa debug cho dễ cài thử. Khi phát hành thật hãy tạo khóa riêng.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("mitool")
         }
     }
     compileOptions {

@@ -32,6 +32,11 @@ class MainActivity : BaseActivity() {
         c0.addView(Ui.button(this, "Kết nối lại", Ui.GRAY, small = true) { refresh() })
         col.addView(c0)
 
+        // ── CẬP NHẬT ──
+        val cu = Ui.card(this, "⬆️ CẬP NHẬT", "Phiên bản hiện tại: 1.${Updater.currentVersion(this)}")
+        cu.addView(Ui.button(this, "Kiểm tra cập nhật", Ui.GREEN, small = true) { checkUpdate(true) })
+        col.addView(cu)
+
         // ── VIỆT HÓA ──
         val c1 = Ui.card(this, "🇻🇳 VIỆT HÓA", "Chuyển cả hệ thống sang Tiếng Việt, kể cả máy bản Trung Quốc.", listOf("Ngôn ngữ", "Chủ đề"))
         c1.addView(Ui.button(this, "Chuyển sang Tiếng Việt", Ui.PURPLE) {
@@ -76,7 +81,55 @@ class MainActivity : BaseActivity() {
         col.addView(c5)
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    private var checkedOnce = false
+    override fun onResume() {
+        super.onResume(); refresh()
+        if (!checkedOnce) { checkedOnce = true; checkUpdate(false) }
+    }
+
+    // ── Cập nhật trong app ──
+    private fun checkUpdate(manual: Boolean) {
+        io.execute {
+            val latest = Updater.latestVersion()
+            val cur = Updater.currentVersion(this)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when {
+                    latest < 0 -> if (manual) toast("Không kiểm tra được. Kiểm tra mạng, hoặc kho GitHub chưa để Public.")
+                    latest <= cur -> if (manual) toast("Bạn đang dùng bản mới nhất (1.$cur)")
+                    else -> AlertDialog.Builder(this).setTitle("Có bản mới 1.$latest")
+                        .setMessage("Bạn đang dùng bản 1.$cur. Cập nhật ngay?")
+                        .setPositiveButton("Cập nhật") { _, _ -> doUpdate() }
+                        .setNegativeButton("Để sau", null).show()
+                }
+            }
+        }
+    }
+
+    private fun doUpdate() {
+        if (!packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this).setTitle("Cho phép cập nhật")
+                .setMessage("Bật \"Cho phép từ nguồn này\" (Allow from this source) cho Mi Tool VN, rồi quay lại bấm Cập nhật. Chỉ cần làm 1 lần.")
+                .setPositiveButton("Mở cài đặt") { _, _ ->
+                    launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }.show()
+            return
+        }
+        val dlg = AlertDialog.Builder(this).setTitle("Đang tải bản mới")
+            .setMessage("0%").setCancelable(false).show()
+        io.execute {
+            try {
+                val f = Updater.download(this) { p -> runOnUiThread { dlg.setMessage("$p%") } }
+                runOnUiThread { try { dlg.dismiss() } catch (_: Exception) {} }
+                Updater.install(this, f)
+            } catch (e: Exception) {
+                runOnUiThread {
+                    try { dlg.dismiss() } catch (_: Exception) {}
+                    toast("Tải lỗi: ${e.message}")
+                }
+            }
+        }
+    }
 
     private fun refresh() {
         status.text = "Đang kiểm tra kết nối…"

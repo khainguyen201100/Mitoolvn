@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+concurrency:
+  group: build
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -30,5 +34,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk MiToolVN.apk
+          echo -n "${{ github.run_number }}" > version.txt
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest MiToolVN.apk --title "Mi Tool VN - bản mới nhất" --notes "Tải file MiToolVN.apk bên dưới để cài."
+          gh release create latest MiToolVN.apk version.txt --title "Mi Tool VN - bản 1.${{ github.run_number }}" --notes "Tải file MiToolVN.apk bên dưới để cài. Từ bản này trở đi có thể cập nhật ngay trong app."
