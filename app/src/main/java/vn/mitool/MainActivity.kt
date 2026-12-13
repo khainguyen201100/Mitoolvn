@@ -246,7 +246,11 @@ class MainActivity : BaseActivity() {
     private fun setLocale(tag: String) {
         runTask("Đổi ngôn ngữ") {
             val apk = applicationInfo.sourceDir
-            val out = Adb.shell(this, "CLASSPATH=$apk app_process /system/bin vn.mitool.shell.LocaleSetter $tag 2>&1")
+            // Hệ thống yêu cầu quyền "Sửa cài đặt hệ thống" (WRITE_SETTINGS) để đổi ngôn ngữ → cấp tạm cho shell
+            val out = Adb.shell(this,
+                "cmd appops set com.android.shell WRITE_SETTINGS allow 2>&1; " +
+                "CLASSPATH=$apk app_process /system/bin vn.mitool.shell.LocaleSetter $tag 2>&1; " +
+                "cmd appops set com.android.shell WRITE_SETTINGS default 2>&1")
             if (out.contains("OK $tag")) "✅ Đã đổi ngôn ngữ ($tag).\nNếu vài chỗ vẫn chưa đổi, hãy khởi động lại máy."
             else "❌ Không đổi được:\n$out"
         }
