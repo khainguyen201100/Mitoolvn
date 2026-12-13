@@ -91,7 +91,7 @@ class PairingService : Service() {
             if (p != port) {
                 port = p
                 main.post {
-                    setStatus("✓ Đã thấy hộp mã. Gõ 6 số rồi bấm Ghép nối.", Ui.GREEN)
+                    setStatus("✓ Đã thấy hộp mã (cổng $p). Gõ 6 số rồi bấm Ghép nối.", Ui.GREEN)
                     show("Đã thấy mã ghép nối ✓",
                         "Bấm \"Nhập mã\" bên dưới rồi gõ 6 số đang hiện trên màn hình.", true)
                 }
@@ -104,12 +104,18 @@ class PairingService : Service() {
         show("Đang ghép nối…", "Chờ vài giây", false)
         io.execute {
             val err: String? = try {
+                // Tìm lại cổng mới nhất ngay lúc bấm, tránh dùng cổng của hộp mã cũ đã đóng
+                AdbDiscovery.find(this, AdbDiscovery.PAIRING, 4000)?.let { host = it.first; port = it.second }
                 val p = port
                 if (p <= 0) throw Exception("Chưa thấy hộp mã. Bấm \"Pair device with pairing code\" trong Cài đặt trước.")
                 Adb.pair(this, host, p, code)
                 try { Adb.connect(this) } catch (_: Exception) {}
                 null
-            } catch (e: Exception) { e.message ?: e.toString() }
+            } catch (e: Exception) {
+                if (e.message?.contains("ECONNREFUSED") == true)
+                    "Hộp mã đã bị đóng (do mở đa nhiệm hoặc chuyển app). Bấm Pair device with pairing code lại, nhập MÃ MỚI, không rời màn hình Cài đặt."
+                else e.message ?: e.toString()
+            }
 
             main.post {
                 if (err == null) {
