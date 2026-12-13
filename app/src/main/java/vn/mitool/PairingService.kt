@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.app.RemoteInput
 import android.app.Service
 import android.content.Context
@@ -71,8 +72,8 @@ class PairingService : Service() {
             ACTION_STOP -> finish(true)
             else -> {
                 val n = build(
-                    "Đang chờ mã ghép nối…",
-                    "Trong Gỡ lỗi không dây, bấm \"Ghép nối thiết bị bằng mã ghép nối\".", false
+                    "Ghép nối Mi Tool VN",
+                    "Bấm \"Pair device with pairing code\", rồi nhập 6 số vào ô bên dưới.", true
                 )
                 if (Build.VERSION.SDK_INT >= 34)
                     startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -232,32 +233,45 @@ class PairingService : Service() {
         getSystemService(NotificationManager::class.java).notify(NID, build(title, text, withInput))
     }
 
+    /**
+     * Thông báo dạng "tin nhắn có ô trả lời" để HyperOS hiện sẵn ô nhập mã
+     * ngay trong thông báo (giống ô trả lời tin nhắn), không cần bấm mở rộng.
+     */
     private fun build(title: String, text: String, withInput: Boolean): Notification {
         val icon = Icon.createWithResource(this, R.drawable.ic_bell)
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+        val me = Person.Builder().setName("Bạn").setKey("me").build()
+        val tool = Person.Builder().setName("Mi Tool VN").setKey("tool")
+            .setIcon(icon).build()
+        val style = Notification.MessagingStyle(me)
+            .setConversationTitle(title)
+            .addMessage(text, System.currentTimeMillis(), tool)
+
         val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setStyle(style)
+            .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(openApp)
-            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
 
         if (withInput) {
-            val ri = RemoteInput.Builder(KEY_CODE).setLabel("Mã ghép nối 6 số").build()
+            val ri = RemoteInput.Builder(KEY_CODE).setLabel("Nhập mã ghép nối 6 số").build()
             val pi = PendingIntent.getService(
                 this, 1, Intent(this, PairingService::class.java).setAction(ACTION_CODE),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
-            b.addAction(Notification.Action.Builder(icon, "Nhập mã", pi).addRemoteInput(ri).build())
+            b.addAction(
+                Notification.Action.Builder(icon, "Nhập mã", pi)
+                    .addRemoteInput(ri)
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+                    .setAllowGeneratedReplies(false)
+                    .build()
+            )
         }
-        val stop = PendingIntent.getService(
-            this, 2, Intent(this, PairingService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        b.addAction(Notification.Action.Builder(icon, "Hủy", stop).build())
         return b.build()
     }
 }
