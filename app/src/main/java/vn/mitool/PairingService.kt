@@ -33,6 +33,9 @@ class PairingService : Service() {
         const val ACTION_STOP = "vn.mitool.STOP"
         const val KEY_CODE = "code"
 
+        /** Cổng ghép nối tìm thấy gần nhất (để màn hình nhập tay tự điền). */
+        @Volatile var lastPort = -1
+
         fun start(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, PairingService::class.java).setAction(ACTION_START))
         }
@@ -72,6 +75,7 @@ class PairingService : Service() {
     private fun startDiscovery() {
         discovery?.stop()
         discovery = AdbDiscovery(this, AdbDiscovery.PAIRING) { p ->
+            lastPort = p
             if (p != port) {
                 port = p
                 main.post {

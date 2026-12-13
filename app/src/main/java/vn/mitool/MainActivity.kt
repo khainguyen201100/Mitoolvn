@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import vn.mitool.adb.Adb
+import vn.mitool.adb.AdbDiscovery
 import vn.mitool.adb.AdbManager
 
 class MainActivity : BaseActivity() {
@@ -28,7 +29,7 @@ class MainActivity : BaseActivity() {
         c0.addView(status)
         c0.addView(Ui.button(this, "1. Bật nhà phát triển", Ui.ORANGE) { openDevOptions() })
         c0.addView(Ui.button(this, "2. Ghép nối", Ui.BLUE) { startPairing() })
-        c0.addView(Ui.button(this, "Nhập mã thủ công", Ui.GRAY, small = true) { manualPair() })
+        c0.addView(Ui.button(this, "Nhập mã thủ công (cửa sổ nổi)", Ui.BLUE, small = true) { manualPair() })
         c0.addView(Ui.button(this, "Kết nối lại", Ui.GRAY, small = true) { refresh() })
         col.addView(c0)
 
@@ -142,17 +143,29 @@ class MainActivity : BaseActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(Ui.dp(context, 22), Ui.dp(context, 8), Ui.dp(context, 22), 0)
         }
-        val port = EditText(this).apply { hint = "Cổng (số sau dấu \":\", vd 37123)"; inputType = InputType.TYPE_CLASS_NUMBER }
-        val code = EditText(this).apply { hint = "Mã ghép nối 6 số"; inputType = InputType.TYPE_CLASS_NUMBER }
-        box.addView(port); box.addView(code)
-        AlertDialog.Builder(this).setTitle("Nhập mã thủ công")
-            .setMessage("Mở Cài đặt ở chế độ chia đôi màn hình hoặc cửa sổ nổi để vừa xem mã vừa nhập (thoát hẳn khỏi Cài đặt thì mã bị hủy).")
+        val code = EditText(this).apply {
+            hint = "Mã ghép nối 6 số"; inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        val port = EditText(this).apply {
+            hint = "Cổng (để trống = tự tìm)"; inputType = InputType.TYPE_CLASS_NUMBER
+            if (PairingService.lastPort > 0) setText(PairingService.lastPort.toString())
+        }
+        box.addView(code); box.addView(port)
+        AlertDialog.Builder(this).setTitle("Nhập mã ghép nối")
+            .setMessage(
+                "Mở app này ở CỬA SỔ NỔI (đa nhiệm → nhấn giữ Mi Tool VN → Cửa sổ nổi), " +
+                "để hộp mã trong Cài đặt vẫn mở phía sau.\n\n" +
+                "Chỉ cần nhập 6 số. Ô cổng để trống, app tự tìm."
+            )
             .setView(box)
             .setPositiveButton("Ghép nối") { _, _ ->
-                val p = port.text.toString().toIntOrNull()
                 val c = code.text.toString().trim()
-                if (p == null || c.length < 6) { toast("Nhập đủ cổng và mã"); return@setPositiveButton }
+                val typed = port.text.toString().toIntOrNull()
+                if (c.length < 6) { toast("Nhập đủ 6 số"); return@setPositiveButton }
                 runTask("Ghép nối", after = { refresh() }) {
+                    var p = typed ?: -1
+                    if (p <= 0) p = AdbDiscovery.findPort(this, AdbDiscovery.PAIRING, 8000)
+                    if (p <= 0) throw Exception("Không thấy hộp mã ghép nối. Hãy để hộp mã đang mở trong Cài đặt rồi thử lại.")
                     if (!AdbManager.get(this).pair("127.0.0.1", p, c)) throw Exception("Mã không đúng")
                     try { Adb.connect(this) } catch (_: Exception) {}
                     "✅ Ghép nối thành công!"
