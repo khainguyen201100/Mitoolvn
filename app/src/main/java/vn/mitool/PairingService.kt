@@ -99,13 +99,14 @@ class PairingService : Service() {
         }.also { it.start() }
     }
 
-    private fun pair(code: String) {
+    private fun pair(code: String, manual: Pair<String, Int>? = null) {
         setStatus("Đang ghép nối…", Ui.SUB)
         show("Đang ghép nối…", "Chờ vài giây", false)
         io.execute {
             val err: String? = try {
                 // Tìm lại cổng mới nhất ngay lúc bấm, tránh dùng cổng của hộp mã cũ đã đóng
-                AdbDiscovery.find(this, AdbDiscovery.PAIRING, 4000)?.let { host = it.first; port = it.second }
+                if (manual != null) { host = manual.first; port = manual.second }
+                else AdbDiscovery.find(this, AdbDiscovery.PAIRING, 4000)?.let { host = it.first; port = it.second }
                 val p = port
                 if (p <= 0) throw Exception("Chưa thấy hộp mã. Bấm \"Pair device with pairing code\" trong Cài đặt trước.")
                 Adb.pair(this, host, p, code)
@@ -162,11 +163,30 @@ class PairingService : Service() {
             gravity = Gravity.CENTER
         }
         panel.addView(input)
+        val addr = EditText(c).apply {
+            hint = "IP address & Port (vd 192.168.1.200:40513)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            textSize = 16f; setTextColor(Ui.TEXT); setHintTextColor(Ui.SUB)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(addr)
+        panel.addView(Ui.text(c, "Nhập dòng IP address & Port trong hộp mã (để trống thì app tự tìm).", 12f, Ui.SUB))
         val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         val close = Ui.button(c, "Đóng", Ui.GRAY, small = true) { finish(true) }
         val go = Ui.button(c, "Ghép nối", Ui.PURPLE, small = true) {
             val code = input.text.toString().trim()
-            if (code.length < 6) setStatus("Nhập đủ 6 số", Ui.RED) else pair(code)
+            val a = addr.text.toString().trim().replace(" ", "")
+            val manual = if (a.isEmpty()) null else {
+                val i = a.lastIndexOf(':')
+                val port = if (i > 0) a.substring(i + 1).toIntOrNull() else a.toIntOrNull()
+                val host = if (i > 0) a.substring(0, i) else "127.0.0.1"
+                if (port == null) null else host to port
+            }
+            when {
+                code.length < 6 -> setStatus("Nhập đủ 6 số", Ui.RED)
+                a.isNotEmpty() && manual == null -> setStatus("Địa chỉ sai. Nhập dạng 192.168.1.200:40513", Ui.RED)
+                else -> pair(code, manual)
+            }
         }
         row.addView(close, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = d(8) })
         row.addView(go, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
