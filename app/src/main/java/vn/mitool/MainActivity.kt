@@ -64,7 +64,7 @@ class MainActivity : BaseActivity() {
         col.addView(c4)
 
         // ── HOÀN TẤT ──
-        val c5 = Ui.card(this, "✅ HOÀN TẤT", "Làm xong hết thì tắt nhà phát triển và khởi động lại. Các thay đổi vẫn được giữ.", null)
+        val c5 = Ui.card(this, "✅ HOÀN TẤT", "Làm xong hết thì tắt nhà phát triển và khởi động lại. Các thay đổi vẫn được giữ.")
         c5.addView(Ui.button(this, "Tắt nhà phát triển & khởi động lại", Ui.TEAL) {
             confirm("Hoàn tất", "Máy sẽ tắt Tùy chọn nhà phát triển và khởi động lại ngay.") {
                 runTask("Hoàn tất") {
