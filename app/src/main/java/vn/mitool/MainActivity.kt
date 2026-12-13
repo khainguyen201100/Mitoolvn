@@ -110,6 +110,17 @@ class MainActivity : BaseActivity() {
 
     private fun startPairing() {
         if (!devEnabled()) { openDevOptions(); return }
+        if (!Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this).setTitle("Cho phép hiện ô nhập mã")
+                .setMessage("App cần quyền \"Hiển thị trên ứng dụng khác\" (Display over other apps / 悬浮窗) để hiện ô nhập mã nổi trên màn hình Cài đặt.\n\nBật quyền cho Mi Tool VN rồi quay lại bấm \"2. Ghép nối\" lần nữa.")
+                .setPositiveButton("Mở cài đặt quyền") { _, _ ->
+                    launch(
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                    )
+                }.show()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -119,10 +130,11 @@ class MainActivity : BaseActivity() {
         PairingService.start(this)
         AlertDialog.Builder(this).setTitle("Ghép nối")
             .setMessage(
-                "1. Bật \"Gỡ lỗi không dây\" → bấm Cho phép.\n" +
-                "2. Bấm vào chữ \"Gỡ lỗi không dây\" → \"Ghép nối thiết bị bằng mã ghép nối\".\n" +
-                "3. Khi mã 6 số hiện ra, kéo thanh thông báo xuống, bấm \"Nhập mã\" ở thông báo Mi Tool VN và gõ mã.\n\n" +
-                "Không được thoát khỏi trang Cài đặt khi đang hiện mã."
+                "Một ô nhập mã màu tím sẽ nổi ở phía trên màn hình.\n\n" +
+                "1. Bấm \"Mở Gỡ lỗi không dây\" bên dưới.\n" +
+                "2. Bật Wireless debugging (nếu chưa bật) → bấm \"Pair device with pairing code\".\n" +
+                "3. Nhớ 6 số đang hiện, gõ vào ô tím → bấm Ghép nối.\n\n" +
+                "Không cần quay lại app trong lúc ghép nối."
             )
             .setPositiveButton("Mở Gỡ lỗi không dây") { _, _ -> openWirelessDebugging() }
             .show()
@@ -130,10 +142,10 @@ class MainActivity : BaseActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startPairing()
-        else {
-            toast("Không có quyền thông báo, hãy dùng cách nhập mã thủ công.")
-            manualPair()
+        // Có hay không có quyền thông báo vẫn tiếp tục (ô nhập mã nổi không cần quyền này)
+        if (Build.VERSION.SDK_INT >= 33) {
+            PairingService.start(this)
+            openWirelessDebugging()
         }
     }
 

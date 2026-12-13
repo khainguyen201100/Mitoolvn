@@ -9,6 +9,16 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.provider.Settings
+import android.text.InputType
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
@@ -44,6 +54,8 @@ class PairingService : Service() {
     private var discovery: AdbDiscovery? = null
     @Volatile private var port = -1
     @Volatile private var host = "127.0.0.1"
+    private var overlay: View? = null
+    private var overlayStatus: TextView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -66,6 +78,7 @@ class PairingService : Service() {
                     startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
                 else startForeground(NID, n)
                 startDiscovery()
+                showOverlay()
             }
         }
         return START_NOT_STICKY
@@ -78,6 +91,7 @@ class PairingService : Service() {
             if (p != port) {
                 port = p
                 main.post {
+                    setStatus("✓ Đã thấy hộp mã. Gõ 6 số rồi bấm Ghép nối.", Ui.GREEN)
                     show("Đã thấy mã ghép nối ✓",
                         "Bấm \"Nhập mã\" bên dưới rồi gõ 6 số đang hiện trên màn hình.", true)
                 }
@@ -86,11 +100,12 @@ class PairingService : Service() {
     }
 
     private fun pair(code: String) {
+        setStatus("Đang ghép nối…", Ui.SUB)
         show("Đang ghép nối…", "Chờ vài giây", false)
         io.execute {
             val err: String? = try {
                 val p = port
-                if (p <= 0) throw Exception("Chưa thấy mã ghép nối. Hãy mở lại hộp thoại mã.")
+                if (p <= 0) throw Exception("Chưa thấy hộp mã. Bấm \"Pair device with pairing code\" trong Cài đặt trước.")
                 Adb.pair(this, host, p, code)
                 try { Adb.connect(this) } catch (_: Exception) {}
                 null
@@ -98,9 +113,11 @@ class PairingService : Service() {
 
             main.post {
                 if (err == null) {
+                    setStatus("✅ Ghép nối thành công! Quay lại Mi Tool VN để dùng.", Ui.GREEN)
                     show("Ghép nối thành công ✓", "Quay lại Mi Tool VN để sử dụng.", false)
-                    finish(false)
+                    main.postDelayed({ finish(false) }, 2500)
                 } else {
+                    setStatus("❌ $err", Ui.RED)
                     show("Ghép nối lỗi", "$err\nBấm \"Nhập mã\" để thử lại.", true)
                 }
             }
@@ -108,12 +125,73 @@ class PairingService : Service() {
     }
 
     private fun finish(removeNotification: Boolean) {
+        removeOverlay()
         discovery?.stop(); discovery = null
         stopForeground(if (removeNotification) STOP_FOREGROUND_REMOVE else STOP_FOREGROUND_DETACH)
         stopSelf()
     }
 
-    override fun onDestroy() { discovery?.stop(); io.shutdown(); super.onDestroy() }
+    override fun onDestroy() { removeOverlay(); discovery?.stop(); io.shutdown(); super.onDestroy() }
+
+    // ── Ô nhập mã nổi trên màn hình Cài đặt (không làm đóng hộp mã) ──
+    private fun showOverlay() {
+        if (overlay != null || !Settings.canDrawOverlays(this)) return
+        val c = ContextThemeWrapper(this, R.style.AppTheme)
+        val d = { v: Int -> Ui.dp(c, v) }
+        val panel = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.rounded(Ui.CARD, d(22).toFloat(), Ui.PURPLE, d(2))
+            setPadding(d(18), d(14), d(18), d(16))
+            elevation = d(12).toFloat()
+        }
+        panel.addView(Ui.text(c, "MI TOOL VN · Nhập mã ghép nối", 16f, Ui.GOLD, true))
+        val status = Ui.text(c, "Bấm \"Pair device with pairing code\" bên dưới để hiện mã.", 14f, Ui.SUB).apply {
+            setPadding(0, d(6), 0, d(6))
+        }
+        overlayStatus = status
+        panel.addView(status)
+        val input = EditText(c).apply {
+            hint = "6 số"; inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 22f; setTextColor(Ui.TEXT); setHintTextColor(Ui.SUB)
+            gravity = Gravity.CENTER
+        }
+        panel.addView(input)
+        val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        val close = Ui.button(c, "Đóng", Ui.GRAY, small = true) { finish(true) }
+        val go = Ui.button(c, "Ghép nối", Ui.PURPLE, small = true) {
+            val code = input.text.toString().trim()
+            if (code.length < 6) setStatus("Nhập đủ 6 số", Ui.RED) else pair(code)
+        }
+        row.addView(close, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = d(8) })
+        row.addView(go, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
+        panel.addView(row)
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP
+            y = d(70)
+            horizontalMargin = 0.03f
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        }
+        try {
+            getSystemService(WindowManager::class.java).addView(panel, lp)
+            overlay = panel
+        } catch (_: Exception) {}
+    }
+
+    private fun setStatus(t: String, color: Int) {
+        overlayStatus?.let { it.text = t; it.setTextColor(color) }
+    }
+
+    private fun removeOverlay() {
+        overlay?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
+        overlay = null; overlayStatus = null
+    }
 
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
