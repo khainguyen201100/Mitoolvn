@@ -42,10 +42,21 @@ object Adb {
     fun shell(ctx: Context, cmd: String): String {
         if (!connect(ctx)) throw Exception("Kết nối ADB thất bại")
         val stream = AdbManager.get(ctx).openStream("shell:$cmd")
+        val out = java.io.ByteArrayOutputStream()
         try {
-            return stream.openInputStream().bufferedReader().readText().trim()
+            val inp = stream.openInputStream()
+            val buf = ByteArray(8192)
+            while (true) {
+                val n = try { inp.read(buf) } catch (e: java.io.IOException) {
+                    // Lệnh chạy xong thì máy đóng luồng → coi như đã đọc hết
+                    if (e.message?.contains("closed", true) == true) -1 else throw e
+                }
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
         } finally {
             try { stream.close() } catch (_: Exception) {}
         }
+        return out.toString("UTF-8").trim()
     }
 }
